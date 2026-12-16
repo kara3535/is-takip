@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>İş Takip & Görev Çizelgesi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+    body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-10">
+
+  <!-- Üst Başlık Çubuğu -->
+  <header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-bold mono">
+          #
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white leading-tight">Günlük & Görev Çizelgesi</h1>
+          <div class="flex items-center gap-2 text-xs text-slate-400">
+            <span id="connStatus" class="inline-flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Bağlanıyor...
+            </span>
+            <span>•</span>
+            <span id="todayDate" class="mono"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="installPwaBtn" onclick="installPWA()" class="hidden px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition">
+          📲 Uygulamayı Yükle
+        </button>
+        <button onclick="fetchTasks()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+          ↻ Yenile
+        </button>
+        <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+          ⚙ Ayarlar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Ana İçerik -->
+  <main class="max-w-6xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+
+    <!-- Özet Kartları -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">Açık İşler</div>
+        <div id="statPending" class="text-2xl font-bold text-white mt-1 mono">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">SKS (Ferrini)</div>
+        <div id="statFerrini" class="text-2xl font-bold text-indigo-400 mt-1 mono">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">Devreden</div>
+        <div id="statCarryover" class="text-2xl font-bold text-amber-400 mt-1 mono">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">Bugün Biten</div>
+        <div id="statCompletedToday" class="text-2xl font-bold text-emerald-400 mt-1 mono">0</div>
+      </div>
+    </section>
+
+    <!-- Android Dikte Öncelikli Hızlı Görev Ekleme -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Yeni İş / Hızlı Dikte Girişi</span>
+        <span id="autoTagPreview" class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+          Etiket: Genel
+        </span>
+      </div>
+
+      <form onsubmit="addNewTask(event)" class="space-y-3">
+        <!-- Ana Metin / Android Klavye Dikte Alanı -->
+        <div class="relative">
+          <textarea id="newTitle" rows="2" required
+            enterkeyhint="done"
+            inputmode="text"
+            autocapitalize="sentences"
+            spellcheck="true"
+            oninput="handleTitleInput()"
+            placeholder="Android klavyedeki mikrofon (dikte) tuşuna basıp konuşun veya yazın... (İçinde 'Ferrini' geçerse otomatik SKS (Ferrini) damgalanır)"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 rounded-xl px-3.5 py-3 pr-12 text-base text-white placeholder-slate-500 focus:outline-none resize-none leading-snug"></textarea>
+          
+          <!-- Android Klavye Dikte Odak Butonu + Web Speech Yedek -->
+          <button type="button" onclick="focusAndroidDictation()" title="Dikte İçin Odakla"
+            class="absolute right-2.5 bottom-2.5 w-9 h-9 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-400 flex items-center justify-center transition">
+            🎙️
+          </button>
+        </div>
+
+        <!-- Hızlı Etiket Seçici + Sorumlu + Kaydet -->
+        <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+          <div class="flex flex-wrap items-center gap-1.5" id="tagButtons">
+            <button type="button" onclick="selectTag('SKS (Ferrini)')" data-tag="SKS (Ferrini)"
+              class="tag-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition">
+              🏷️ SKS (Ferrini)
+            </button>
+            <button type="button" onclick="selectTag('CAD / Tasarım')" data-tag="CAD / Tasarım"
+              class="tag-chip px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+              CAD / Tasarım
+            </button>
+            <button type="button" onclick="selectTag('CAM / CNC')" data-tag="CAM / CNC"
+              class="tag-chip px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+              CAM / CNC
+            </button>
+            <button type="button" onclick="selectTag('3B Yazıcı')" data-tag="3B Yazıcı"
+              class="tag-chip px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+              3B Yazıcı
+            </button>
+            <button type="button" onclick="selectTag('Satın Alma')" data-tag="Satın Alma"
+              class="tag-chip px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+              Satın Alma
+            </button>
+            <button type="button" onclick="selectTag('Genel')" data-tag="Genel"
+              class="tag-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-500/50 bg-emerald-500/20 text-emerald-300 transition">
+              Genel
+            </button>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="customTagInput" type="text" oninput="manualTagTyped()" placeholder="Özel etiket / kişi..."
+              class="flex-1 sm:w-40 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            <button type="submit" class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white text-sm font-semibold transition whitespace-nowrap">
+              + Ekle
+            </button>
+          </div>
+        </div>
+      </form>
+      <p id="dictationHint" class="text-[11px] text-slate-400">
+        💡 Android (Gboard/Xiaomi): Metin kutusuna dokunduğunuzda klavyenin sağ üstündeki <strong>mikrofon (dikte)</strong> simgesine basarak noktalama ve Türkçe tanımayı en yüksek doğrulukla kullanabilirsiniz.
+      </p>
+    </section>
+
+    <!-- Durum & Etiket Filtreleri -->
+    <section class="space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800">
+          <button onclick="setFilter('pending')" id="tab-pending" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-800 text-white transition">
+            Açık İşler
+          </button>
+          <button onclick="setFilter('completed')" id="tab-completed" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition">
+            Tamamlanan
+          </button>
+          <button onclick="setFilter('all')" id="tab-all" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition">
+            Tümü
+          </button>
+        </div>
+
+        <input id="searchInput" oninput="renderTasks()" type="text" placeholder="Kod (#101), Ferrini, görev ara..."
+          class="w-full sm:w-64 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-600" />
+      </div>
+
+      <!-- Etiket Filtre Şeridi -->
+      <div id="tagFilterBar" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <!-- JS ile dinamik dolacak -->
+      </div>
+    </section>
+
+    <!-- Görev Listesi -->
+    <section id="taskList" class="space-y-2.5">
+      <div class="text-center py-12 text-slate-500 text-sm">Veriler yükleniyor...</div>
+    </section>
+
+  </main>
+
+  <!-- Fotoğraf Önizleme Modalı -->
+  <div id="photoModal" onclick="closePhotoModal()" class="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="max-w-3xl w-full bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <span id="photoModalTitle" class="text-sm font-semibold text-white">Görev Eki</span>
+        <button onclick="closePhotoModal()" class="text-slate-400 hover:text-white text-lg px-2">&times;</button>
+      </div>
+      <div class="p-4 flex justify-center bg-slate-950 max-h-[75vh] overflow-auto">
+        <img id="photoModalImg" src="" alt="Görev Fotoğrafı" class="max-h-[68vh] rounded-lg object-contain" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Bağlantı Ayarları Modalı -->
+  <div id="settingsModal" onclick="closeSettingsModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div onclick="event.stopPropagation()" class="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="text-base font-bold text-white">Supabase Veritabanı Bağlantısı</h2>
+        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Supabase Project URL</label>
+          <input id="cfgUrl" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white mono" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Supabase Publishable Key</label>
+          <input id="cfgKey" type="text" placeholder="sb_publishable_..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white mono" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="resetDefaultConfig()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">Varsayılana Dön</button>
+        <button onclick="saveSettings()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Kaydet ve Bağlan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gizli Fotoğraf Yükleme Inputu -->
+  <input id="fileUploader" type="file" accept="image/*" class="hidden" onchange="handleFileSelected(event)" />
+
+  <script>
+    // Service Worker Kaydı (PWA)
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(err => console.log("SW hatası:", err));
+      });
+    }
+
+    // Android PWA Yükleme İstemi Yakalama
+    let deferredPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById("installPwaBtn").classList.remove("hidden");
+    });
+
+    async function installPWA() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === "accepted") {
+        document.getElementById("installPwaBtn").classList.add("hidden");
+      }
+      deferredPrompt = null;
+    }
+
+    const DEFAULT_URL = "https://wdfylirczkayfxszbktx.supabase.co";
+    let sbUrl = localStorage.getItem("istakip_sb_url") || DEFAULT_URL;
+    let sbKey = localStorage.getItem("istakip_sb_key") || "";
+    let supabaseClient = null;
+    let allTasks = [];
+    let currentFilter = "pending";
+    let selectedTagFilter = "ALL";
+    let activeFormTag = "Genel";
+    let autoStampedFerrini = false;
+    let uploadingForCodeId = null;
+
+    document.getElementById("todayDate").textContent = new Date().toLocaleDateString("tr-TR", {
+      weekday: "short", year: "numeric", month: "short", day: "numeric"
+    });
+
+    // Ferrini Otomatik Damgalama Kuralı (Türkçe karakter duyarlı)
+    function containsFerrini(text) {
+      if (!text) return false;
+      const normalized = text.toLocaleLowerCase("tr-TR");
+      return normalized.includes("ferrini") || normalized.includes("ferini");
+    }
+
+    function applyTagRules(rawText, chosenTag) {
+      if (containsFerrini(rawText) || containsFerrini(chosenTag)) {
+        return "SKS (Ferrini)";
+      }
+      return chosenTag || "Genel";
+    }
+
+    function handleTitleInput() {
+      const text = document.getElementById("newTitle").value;
+      if (containsFerrini(text)) {
+        autoStampedFerrini = true;
+        updateSelectedTagUI("SKS (Ferrini)", true);
+      } else if (autoStampedFerrini) {
+        autoStampedFerrini = false;
+        const manual = document.getElementById("customTagInput").value.trim();
+        updateSelectedTagUI(manual || activeFormTag, false);
+      }
+    }
+
+    function selectTag(tag) {
+      autoStampedFerrini = false;
+      activeFormTag = tag;
+      document.getElementById("customTagInput").value = "";
+      const finalTag = applyTagRules(document.getElementById("newTitle").value, tag);
+      updateSelectedTagUI(finalTag, finalTag === "SKS (Ferrini)" && containsFerrini(document.getElementById("newTitle").value));
+    }
+
+    function manualTagTyped() {
+      autoStampedFerrini = false;
+      const val = document.getElementById("customTagInput").value.trim();
+      const baseTag = val || activeFormTag || "Genel";
+      const finalTag = applyTagRules(document.getElementById("newTitle").value, baseTag);
+      updateSelectedTagUI(finalTag, false);
+    }
+
+    function updateSelectedTagUI(tag, isAutoFerrini) {
+      const preview = document.getElementById("autoTagPreview");
+      if (tag === "SKS (Ferrini)") {
+        preview.className = "text-xs font-bold px-2.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40";
+        preview.textContent = isAutoFerrini ? "🏷️ Otomatik Damga: SKS (Ferrini)" : "🏷️ Etiket: SKS (Ferrini)";
+      } else {
+        preview.className = "text-xs font-semibold px-2.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        preview.textContent = `🏷️ Etiket: ${tag}`;
+      }
+
+      document.querySelectorAll(".tag-chip").forEach(btn => {
+        const bTag = btn.getAttribute("data-tag");
+        if (bTag === tag) {
+          if (bTag === "SKS (Ferrini)") {
+            btn.className = "tag-chip px-2.5 py-1.5 rounded-lg text-xs font-bold border border-indigo-400 bg-indigo-500/30 text-white transition";
+          } else {
+            btn.className = "tag-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-400 bg-emerald-500/25 text-white transition";
+          }
+        } else {
+          if (bTag === "SKS (Ferrini)") {
+            btn.className = "tag-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 transition";
+          } else {
+            btn.className = "tag-chip px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition";
+          }
+        }
+      });
+    }
+
+    // Android Klavye Dikte Odaklama (Klavyeyi doğrudan açıp dikteye hazırlar)
+    function focusAndroidDictation() {
+      const textarea = document.getElementById("newTitle");
+      textarea.focus();
+      textarea.click();
+      const hint = document.getElementById("dictationHint");
+      hint.className = "text-xs text-emerald-400 font-medium";
+      hint.innerHTML = "🎙️ Metin alanı aktif! Şimdi Android klavyenizdeki <strong>mikrofon (dikte)</strong> tuşuna basıp konuşun.";
+    }
+
+    function initSupabase() {
+      const statusEl = document.getElementById("connStatus");
+      if (!sbUrl || !sbKey) {
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Anahtar Gerekli (Ayarlar)`;
+        openSettingsModal();
+        return false;
+      }
+      try {
+        supabaseClient = window.supabase.createClient(sbUrl, sbKey);
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Canlı Senkronize`;
+        subscribeRealtime();
+        return true;
+      } catch (err) {
+        statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Bağlantı Hatası`;
+        return false;
+      }
+    }
+
+    function subscribeRealtime() {
+      supabaseClient
+        .channel("tasks-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => {
+          fetchTasks();
+        })
+        .subscribe();
+    }
+
+    async function fetchTasks() {
+      if (!supabaseClient) return;
+      const { data, error } = await supabaseClient
+        .from("tasks")
+        .select("*")
+        .order("code_id", { ascending: true });
+
+      if (error) {
+        console.error(error);
+        document.getElementById("connStatus").innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Anahtar Hatası`;
+        return;
+      }
+      document.getElementById("connStatus").innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Canlı Senkronize`;
+      allTasks = (data || []).map(t => ({
+        ...t,
+        assignee: applyTagRules(t.title, t.assignee)
+      }));
+      updateStats();
+      renderTagFilterBar();
+      renderTasks();
+    }
+
+    function updateStats() {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const pending = allTasks.filter(t => t.status === "pending");
+      const ferriniOpen = pending.filter(t => t.assignee === "SKS (Ferrini)");
+      const carryover = pending.filter(t => (t.carryover_count || 0) > 0);
+      const completedToday = allTasks.filter(t => t.status === "completed" && (t.completed_at || "").startsWith(todayStr));
+
+      document.getElementById("statPending").textContent = pending.length;
+      document.getElementById("statFerrini").textContent = ferriniOpen.length;
+      document.getElementById("statCarryover").textContent = carryover.length;
+      document.getElementById("statCompletedToday").textContent = completedToday.length;
+    }
+
+    function renderTagFilterBar() {
+      const bar = document.getElementById("tagFilterBar");
+      const counts = {};
+      allTasks.forEach(t => {
+        if (currentFilter === "pending" && t.status !== "pending") return;
+        if (currentFilter === "completed" && t.status !== "completed") return;
+        const tag = t.assignee || "Genel";
+        counts[tag] = (counts[tag] || 0) + 1;
+      });
+
+      const tags = Object.keys(counts).sort((a, b) => {
+        if (a === "SKS (Ferrini)") return -1;
+        if (b === "SKS (Ferrini)") return 1;
+        return counts[b] - counts[a];
+      });
+
+      let html = `
+        <button onclick="setTagFilter('ALL')" class="px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap border transition ${
+          selectedTagFilter === "ALL"
+            ? "bg-white text-slate-900 border-white font-semibold"
+            : "bg-slate-900 text-slate-400 border-slate-800 hover:text-white"
+        }">Tüm Etiketler</button>
+      `;
+
+      tags.forEach(tag => {
+        const isFerrini = tag === "SKS (Ferrini)";
+        const active = selectedTagFilter === tag;
+        let cls = "";
+        if (active) {
+          cls = isFerrini
+            ? "bg-indigo-600 text-white border-indigo-500 font-bold"
+            : "bg-emerald-600 text-white border-emerald-500 font-semibold";
+        } else {
+          cls = isFerrini
+            ? "bg-indigo-500/15 text-indigo-300 border-indigo-500/40 hover:bg-indigo-500/25 font-semibold"
+            : "bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700";
+        }
+        html += `<button onclick="setTagFilter('${escapeAttr(tag)}')" class="px-2.5 py-1 rounded-full text-xs whitespace-nowrap border transition ${cls}">${isFerrini ? '🏷️ ' : ''}${escapeHtml(tag)} (${counts[tag]})</button>`;
+      });
+
+      bar.innerHTML = html;
+    }
+
+    function setTagFilter(tag) {
+      selectedTagFilter = tag;
+      renderTagFilterBar();
+      renderTasks();
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      ["pending", "completed", "all"].forEach(f => {
+        const btn = document.getElementById("tab-" + f);
+        btn.className = f === filter
+          ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-slate-800 text-white transition"
+          : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition";
+      });
+      renderTagFilterBar();
+      renderTasks();
+    }
+
+    function getTagBadgeHtml(tag) {
+      if (tag === "SKS (Ferrini)") {
+        return `<span class="text-xs font-bold px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">🏷️ SKS (Ferrini)</span>`;
+      }
+      return `<span class="text-xs px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700/80">${escapeHtml(tag || "Genel")}</span>`;
+    }
+
+    function renderTasks() {
+      const container = document.getElementById("taskList");
+      const q = document.getElementById("searchInput").value.trim().toLocaleLowerCase("tr-TR");
+
+      let filtered = allTasks.filter(t => {
+        if (currentFilter === "pending" && t.status !== "pending") return false;
+        if (currentFilter === "completed" && t.status !== "completed") return false;
+        if (selectedTagFilter !== "ALL" && (t.assignee || "Genel") !== selectedTagFilter) return false;
+        if (q) {
+          const hay = `#${t.code_id} ${t.title} ${t.assignee}`.toLocaleLowerCase("tr-TR");
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-slate-900/60 border border-slate-800 rounded-xl py-12 text-center text-slate-500 text-sm">Bu filtrede kayıtlı görev bulunmuyor.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const isDone = t.status === "completed";
+        const isFerrini = t.assignee === "SKS (Ferrini)";
+        const carry = t.carryover_count || 0;
+        const photos = Array.isArray(t.image_urls) ? t.image_urls : [];
+
+        return `
+          <div class="bg-slate-900 border ${isFerrini && !isDone ? 'border-indigo-500/40' : (isDone ? 'border-slate-800/70 opacity-75' : 'border-slate-800 hover:border-slate-700')} rounded-xl p-4 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3.5">
+              <button onclick="toggleTaskStatus(${t.code_id}, '${t.status}')"
+                class="mt-0.5 w-6 h-6 rounded-md border flex items-center justify-center transition shrink-0 ${isDone ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-bold' : 'border-slate-600 hover:border-emerald-400 text-transparent'}">
+                ✓
+              </button>
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="mono text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">#${t.code_id}</span>
+                  ${getTagBadgeHtml(t.assignee)}
+                  ${carry > 0 && !isDone ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">⚠️ Devir: ${carry}g</span>` : ''}
+                  ${t.due_date ? `<span class="text-[11px] text-slate-500 mono">${t.due_date}</span>` : ''}
+                </div>
+                <p class="text-sm sm:text-base font-medium ${isDone ? 'line-through text-slate-400' : 'text-slate-100'}">${escapeHtml(t.title)}</p>
+                ${photos.length > 0 ? `
+                  <div class="flex flex-wrap gap-2 pt-1">
+                    ${photos.map((url, idx) => `
+                      <button onclick="openPhotoModal('${url}', '#${t.code_id} - Ek ${idx + 1}')" class="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-700 hover:border-sky-400 transition">
+                        <img src="${url}" class="w-full h-full object-cover" />
+                      </button>
+                    `).join("")}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+              <button onclick="triggerPhotoUpload(${t.code_id})" title="Fotoğraf Ekle"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition">
+                📎 Fotoğraf
+              </button>
+              <button onclick="deleteTask(${t.code_id})" title="Görevi Sil"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-400 text-xs border border-slate-700 hover:border-rose-800 transition">
+                Sil
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function addNewTask(e) {
+      e.preventDefault();
+      if (!supabaseClient) return;
+      const titleInput = document.getElementById("newTitle");
+      const customTagInput = document.getElementById("customTagInput");
+      const title = titleInput.value.trim();
+      if (!title) return;
+
+      const rawTag = customTagInput.value.trim() || activeFormTag || "Genel";
+      const finalAssignee = applyTagRules(title, rawTag);
+
+      const maxId = allTasks.reduce((max, t) => Math.max(max, t.code_id || 100), 100);
+      const nextId = maxId + 1;
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      const { error } = await supabaseClient.from("tasks").insert([{
+        code_id: nextId,
+        title: title,
+        assignee: finalAssignee,
+        status: "pending",
+        due_date: todayStr,
+        carryover_count: 0,
+        image_urls: []
+      }]);
+
+      if (!error) {
+        titleInput.value = "";
+        customTagInput.value = "";
+        autoStampedFerrini = false;
+        selectTag("Genel");
+        fetchTasks();
+      } else {
+        alert("Görev eklenirken hata oluştu: " + error.message);
+      }
+    }
+
+    async function toggleTaskStatus(codeId, currentStatus) {
+      if (!supabaseClient) return;
+      const nextStatus = currentStatus === "completed" ? "pending" : "completed";
+      const completedAt = nextStatus === "completed" ? new Date().toISOString() : null;
+
+      await supabaseClient
+        .from("tasks")
+        .update({ status: nextStatus, completed_at: completedAt })
+        .eq("code_id", codeId);
+
+      fetchTasks();
+    }
+
+    async function deleteTask(codeId) {
+      if (!supabaseClient) return;
+      if (!confirm(`#${codeId} numaralı görevi kalıcı olarak silmek istiyor musunuz?`)) return;
+      await supabaseClient.from("tasks").delete().eq("code_id", codeId);
+      fetchTasks();
+    }
+
+    function triggerPhotoUpload(codeId) {
+      uploadingForCodeId = codeId;
+      document.getElementById("fileUploader").click();
+    }
+
+    async function handleFileSelected(e) {
+      const file = e.target.files[0];
+      if (!file || !uploadingForCodeId || !supabaseClient) return;
+
+      const ext = file.name.split(".").pop() || "jpg";
+      const filePath = `task_${uploadingForCodeId}_${Date.now()}.${ext}`;
+
+      const { error: uploadErr } = await supabaseClient.storage
+        .from("task-attachments")
+        .upload(filePath, file, { contentType: file.type });
+
+      if (uploadErr) {
+        alert("Fotoğraf yükleme hatası: " + uploadErr.message);
+        return;
+      }
+
+      const { data: urlData } = supabaseClient.storage
+        .from("task-attachments")
+        .getPublicUrl(filePath);
+
+      const task = allTasks.find(t => t.code_id === uploadingForCodeId);
+      const updatedUrls = [...(task?.image_urls || []), urlData.publicUrl];
+
+      await supabaseClient
+        .from("tasks")
+        .update({ image_urls: updatedUrls })
+        .eq("code_id", uploadingForCodeId);
+
+      e.target.value = "";
+      uploadingForCodeId = null;
+      fetchTasks();
+    }
+
+    function openPhotoModal(url, title) {
+      document.getElementById("photoModalImg").src = url;
+      document.getElementById("photoModalTitle").textContent = title;
+      const modal = document.getElementById("photoModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closePhotoModal() {
+      const modal = document.getElementById("photoModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function openSettingsModal() {
+      document.getElementById("cfgUrl").value = sbUrl;
+      document.getElementById("cfgKey").value = sbKey;
+      const modal = document.getElementById("settingsModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById("settingsModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function saveSettings() {
+      sbUrl = document.getElementById("cfgUrl").value.trim();
+      sbKey = document.getElementById("cfgKey").value.trim();
+      localStorage.setItem("istakip_sb_url", sbUrl);
+      localStorage.setItem("istakip_sb_key", sbKey);
+      closeSettingsModal();
+      if (initSupabase()) fetchTasks();
+    }
+
+    function resetDefaultConfig() {
+      document.getElementById("cfgUrl").value = DEFAULT_URL;
+      document.getElementById("cfgKey").value = "";
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\'");
+    }
+
+    if (initSupabase()) {
+      fetchTasks();
+    }
+  </script>
+</body>
+</html>
