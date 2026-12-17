@@ -224,6 +224,80 @@
   <input id="fileUploader" type="file" accept="image/*" class="hidden" onchange="handleFileSelected(event)" />
 
   <script>
+let speechRecognition = null;
+    let isRecording = false;
+
+    function focusAndroidDictation() {
+      const textarea = document.getElementById("newTitle");
+      const hint = document.getElementById("dictationHint");
+      const micBtn = document.querySelector('button[onclick="focusAndroidDictation()"]');
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      // Tarayıcı Web Speech API desteklemiyorsa (eski tarayıcı vb.) sadece odakla
+      if (!SpeechRecognition) {
+        textarea.focus();
+        hint.className = "text-xs text-amber-400 font-medium";
+        hint.innerHTML = "⚠️ Bu tarayıcı doğrudan dikteyi desteklemiyor. Android klavyenizdeki mikrofonu veya Windows'ta <strong>Win + H</strong> kısayolunu kullanın.";
+        return;
+      }
+
+      // Kayıt zaten açıksa durdur
+      if (isRecording && speechRecognition) {
+        speechRecognition.stop();
+        return;
+      }
+
+      speechRecognition = new SpeechRecognition();
+      speechRecognition.lang = "tr-TR";
+      speechRecognition.continuous = true;
+      speechRecognition.interimResults = true;
+
+      let finalTranscript = textarea.value ? textarea.value + " " : "";
+
+      speechRecognition.onstart = () => {
+        isRecording = true;
+        micBtn.className = "absolute right-2.5 bottom-2.5 w-9 h-9 rounded-lg bg-rose-500/25 border border-rose-500 text-rose-400 flex items-center justify-center animate-pulse transition";
+        hint.className = "text-xs text-rose-400 font-medium";
+        hint.innerHTML = "🔴 Dinleniyor... Konuşmanız bitince tekrar <strong>🎙️</strong> butonuna basın.";
+      };
+
+      speechRecognition.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript + " ";
+          } else {
+            interim += transcript;
+          }
+        }
+        textarea.value = (finalTranscript + interim).trim();
+        handleTitleInput(); // Ferrini geçerse otomatik SKS (Ferrini) damgala
+      };
+
+      speechRecognition.onerror = (event) => {
+        isRecording = false;
+        micBtn.className = "absolute right-2.5 bottom-2.5 w-9 h-9 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-400 flex items-center justify-center transition";
+        hint.className = "text-xs text-amber-400 font-medium";
+        if (event.error === "not-allowed") {
+          hint.innerHTML = "⚠️ Mikrofon izni reddedildi. Adres çubuğunun solundaki kilit/ayar simgesinden mikrofona izin verin.";
+        } else {
+          hint.innerHTML = `⚠️ Dikte hatası: ${event.error}`;
+        }
+      };
+
+      speechRecognition.onend = () => {
+        isRecording = false;
+        micBtn.className = "absolute right-2.5 bottom-2.5 w-9 h-9 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-400 flex items-center justify-center transition";
+        if (textarea.value.trim()) {
+          hint.className = "text-xs text-emerald-400 font-medium";
+          hint.innerHTML = "✅ Ses yazıya aktarıldı. Kontrol edip <strong>+ Ekle</strong> butonuna basabilirsiniz.";
+        }
+      };
+
+      speechRecognition.start();
+    }
     // Service Worker Kaydı (PWA)
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
