@@ -224,6 +224,7 @@
   <input id="fileUploader" type="file" accept="image/*" class="hidden" onchange="handleFileSelected(event)" />
 
   <script>
+    const CACHE_NAME = 'istakip-pwa-v2';
 let speechRecognition = null;
     let isRecording = false;
 
@@ -250,7 +251,7 @@ let speechRecognition = null;
 
       speechRecognition = new SpeechRecognition();
       speechRecognition.lang = "tr-TR";
-      speechRecognition.continuous = true;
+      speechRecognition.continuous = false;
       speechRecognition.interimResults = true;
 
       let finalTranscript = textarea.value ? textarea.value + " " : "";
