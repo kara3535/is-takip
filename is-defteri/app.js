@@ -240,6 +240,48 @@
     return String(value || "ek").normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "ek";
   }
 
+  async function compressPhoto(file) {
+    const supportedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    const maxSourceSize = 32 * 1024 * 1024;
+    if (!supportedTypes.has(file.type) || file.size > maxSourceSize || typeof createImageBitmap !== "function") return file;
+
+    let bitmap = null;
+    let canvas = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      if (!bitmap.width || !bitmap.height) return file;
+      canvas = document.createElement("canvas");
+      let bestBlob = null;
+
+      for (const maxDimension of [1920, 1600, 1280]) {
+        const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) return file;
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+        for (const quality of [0.82, 0.7, 0.55]) {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", quality));
+          if (!blob || blob.type !== "image/webp") return file;
+          if (blob.size < file.size && (!bestBlob || blob.size < bestBlob.size)) bestBlob = blob;
+          if (blob.size <= MAX_FILE_SIZE && blob.size < file.size) {
+            const baseName = file.name.replace(/\.[^/.]+$/, "") || "photo";
+            return new File([blob], `${baseName}.webp`, { type: blob.type, lastModified: file.lastModified || Date.now() });
+          }
+        }
+      }
+
+      if (!bestBlob) return file;
+      const baseName = file.name.replace(/\.[^/.]+$/, "") || "photo";
+      return new File([bestBlob], `${baseName}.webp`, { type: bestBlob.type, lastModified: file.lastModified || Date.now() });
+    } catch {
+      return file;
+    } finally {
+      bitmap?.close();
+      if (canvas) { canvas.width = 0; canvas.height = 0; }
+    }
+  }
   async function uploadTaskFiles(task) {
     const metadata = [...(task.attachmentMeta || [])];
     const byAttachmentId = new Map(metadata.map(item => [item.id, item]));
@@ -737,7 +779,8 @@
     const followUpDate = String(data.get("followUpDate") || "");
     if (status === "postponed" && (!reason || !followUpDate)) { toast("Erteleme için neden ve yeni takip günü gir."); return; }
     if (!["planned", "in_progress", "postponed", "completed", "closed"].includes(status)) { toast("Durum seçimi geçersiz."); return; }
-    const chosenFiles = [...$("task-files").files];
+    const chosenFiles = [];
+    for (const file of $("task-files").files) chosenFiles.push(await compressPhoto(file));
     if (chosenFiles.some(file => file.size > MAX_FILE_SIZE)) { toast("Her dosya 8 MB sınırını aşmamalı."); return; }
     const task = {
       id,

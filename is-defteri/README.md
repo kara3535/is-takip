@@ -4,7 +4,7 @@ Telefon ve web tarayıcısında kullanılabilen, tek kullanıcılı iş takip PW
 
 ## Supabase bağlantısı
 
-`runtime-config.js`, tarayıcıya veritabanı URL’sini ve Supabase **publishable** anahtarını verir. Publishable anahtar web sayfasında görünür olacak şekilde tasarlanmıştır; `service_role` veya `sb_secret_` anahtarını burada kullanmayın. Uygulama verileri Supabase Auth oturumu ve kullanıcı bazlı RLS kurallarıyla korunur.
+`runtime-config.js`, tarayıcıya veritabanı URL’sini ve Supabase **publishable** anahtarını verir. Publishable anahtar web sayfasında görünür olacak şekilde tasarlanmıştır; `service_role` veya `sb_secret_` anahtarını burada kullanmayın. Uygulama verileri Supabase Auth oturumu ve kullanıcı bazlı RLS kurallarıyla korunur. JPEG, PNG ve WebP fotoğrafları kaydetmeden önce WebP biçimine sıkıştırılır; diğer dosyalar değişmeden kalır.
 
 Supabase Dashboard → Authentication → URL Configuration bölümünde Site URL olarak `https://kara3535.github.io/is-takip/is-defteri/` adresini; Redirect URLs listesine de aynı adresi ekleyin. Yerel geliştirme için `http://localhost:4173/**` adresini de ekleyebilirsiniz. Supabase şeması bu klasördeki `supabase/schema.sql` dosyasında bulunur.
 
