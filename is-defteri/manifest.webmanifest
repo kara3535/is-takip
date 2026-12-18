@@ -1,0 +1,14 @@
+{
+  "name": "İş Defteri — Kişisel Asistan",
+  "short_name": "İş Defteri",
+  "description": "Kişisel ve şirket işlerini sana özel takip et.",
+  "lang": "tr-TR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f5",
+  "theme_color": "#f4f7f5",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

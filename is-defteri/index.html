@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7f6">
+  <meta name="description" content="Kişisel işlerini, projelerini ve günlük takibini tek yerde yönet.">
+  <title>İş Defteri — Kişisel asistanın</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="runtime-config.js"></script>
+</head>
+<body>
+  <section id="auth-screen" class="auth-screen" hidden aria-labelledby="auth-title">
+    <form id="auth-form" class="auth-card">
+      <span class="brand-mark auth-mark" aria-hidden="true">İ</span>
+      <p class="eyebrow">KİŞİSEL İŞ TAKİBİ</p><h1 id="auth-title">İş Defteri’ne giriş yap</h1>
+      <p class="muted auth-copy">Kayıtların yalnızca oturum açtığın kullanıcı hesabına eşitlenir.</p>
+      <label class="field"><span>E-posta</span><input name="email" type="email" autocomplete="email" required></label>
+      <label class="field"><span>Şifre</span><input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+      <p id="auth-message" class="auth-message" role="status" aria-live="polite"></p>
+      <button id="auth-submit" class="button-primary auth-submit" type="submit">Giriş yap</button>
+      <button id="auth-mode-toggle" class="text-button auth-toggle" type="button">İlk kullanım mı? Hesap oluştur</button>
+      <p class="auth-footnote">Bu uygulamada şirket hesabı, çalışan girişi veya paylaşım yok.</p>
+    </form>
+  </section>
+  <div id="app-root" class="app-shell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#dashboard" aria-label="İş Defteri ana sayfa">
+        <span class="brand-mark" aria-hidden="true">İ</span><span><strong>İş Defteri</strong><small>Kişisel asistanın</small></span>
+      </a>
+      <nav class="side-nav" aria-label="Ana menü">
+        <button class="nav-link active" data-view="dashboard-view"><span class="nav-icon">⌂</span>Genel bakış</button>
+        <button class="nav-link" data-view="tasks-view"><span class="nav-icon">☷</span>Görevler</button>
+        <button class="nav-link" data-view="projects-view"><span class="nav-icon">▦</span>Projeler</button>
+        <button class="nav-link" data-view="report-view"><span class="nav-icon">◷</span>Raporlar</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="private-note"><span class="lock-icon">●</span><div><strong>Sana özel</strong><small>Kayıtlarını yalnızca sen yönetirsin.</small></div></div>
+        <button class="nav-link settings-link" data-view="settings-view"><span class="nav-icon">⚙</span>Ayarlar</button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-title"><span class="eyebrow">KİŞİSEL İŞ TAKİBİ</span><span class="topbar-date" id="topbar-date"></span></div>
+        <div class="topbar-actions"><span id="sync-status" class="sync-status" role="status">Yerel kayıt</span><button class="button-secondary signout-button" id="sign-out" hidden>Çıkış yap</button><button class="button-primary top-add" id="new-task-top"><span aria-hidden="true">＋</span> Yeni görev</button></div>
+      </header>
+      <main class="main-content">
+        <section id="dashboard-view" class="view">
+          <div class="page-heading"><div><p class="eyebrow">BUGÜNÜN AKIŞI</p><h1 id="greeting">Merhaba</h1><p class="subheading">İşlerini toparla, sıradaki adıma odaklan.</p></div><button class="button-primary mobile-add" id="new-task-mobile">＋ Yeni görev</button></div>
+          <div id="metrics" class="metric-grid" aria-label="Görev özeti"></div>
+          <div class="dashboard-grid">
+            <section class="panel today-panel"><div class="panel-heading"><div><p class="eyebrow">ÖNCELİKLİ AKIŞ</p><h2>Bugün ve sıradaki işler</h2></div><button class="text-button" data-view="tasks-view">Tüm görevler <span aria-hidden="true">→</span></button></div><div id="today-list" class="task-list"></div></section>
+            <aside class="panel report-preview"><p class="eyebrow">GÜNÜN NOTU</p><h2 id="daily-summary-title">Güne hazır mısın?</h2><p id="daily-summary-copy" class="muted">Kayıt ekledikçe günün özeti burada oluşur.</p><button class="button-secondary" data-view="report-view">Günlük raporu aç</button></aside>
+          </div>
+        </section>
+
+        <section id="tasks-view" class="view" hidden>
+          <div class="page-heading"><div><p class="eyebrow">İŞ LİSTEN</p><h1>Görevler</h1><p class="subheading">Kişisel ve şirket işlerini tek yerden takip et.</p></div><button class="button-primary" id="new-task-list">＋ Yeni görev</button></div>
+          <div class="toolbar panel"><label class="search-field"><span aria-hidden="true">⌕</span><input id="task-search" type="search" placeholder="Görev, proje veya kişi ara…" aria-label="Görevlerde ara"></label>
+            <div class="filters">
+              <label><span class="sr-only">Kapsam</span><select id="filter-scope"><option value="all">Tüm kapsamlar</option><option value="personal">Kişisel</option><option value="company">Şirket</option></select></label>
+              <label><span class="sr-only">Proje</span><select id="filter-project"><option value="all">Tüm projeler</option></select></label>
+              <label><span class="sr-only">Durum</span><select id="filter-status"><option value="all">Tüm durumlar</option><option value="planned">Planlandı</option><option value="in_progress">Devam ediyor</option><option value="postponed">Ertelendi</option><option value="completed">Tamamlandı</option><option value="closed">Kapandı</option></select></label>
+              <label><span class="sr-only">Öncelik</span><select id="filter-priority"><option value="all">Tüm öncelikler</option><option value="high">Yüksek</option><option value="medium">Normal</option><option value="low">Düşük</option></select></label>
+            </div>
+          </div>
+          <div class="list-summary"><span id="task-count">0 görev</span><button class="text-button" id="clear-filters">Filtreleri temizle</button></div>
+          <div id="task-list" class="task-list task-list-large"></div>
+        </section>
+
+        <section id="projects-view" class="view" hidden>
+          <div class="page-heading"><div><p class="eyebrow">DÜZENLİ ÇALIŞMA ALANLARI</p><h1>Projeler</h1><p class="subheading">Görevlerini projelere bağla veya bağımsız takip et.</p></div><button class="button-primary" id="new-project">＋ Yeni proje</button></div>
+          <div id="project-list" class="project-grid"></div>
+        </section>
+
+        <section id="report-view" class="view" hidden>
+          <div class="page-heading"><div><p class="eyebrow">KENDİNE KISA BİR BAKIŞ</p><h1>Günlük rapor</h1><p class="subheading">Günün hareketleri ve takipte kalan işler.</p></div><div class="report-controls"><label class="date-control"><span class="sr-only">Rapor tarihi</span><input id="report-date" type="date"></label><div class="segmented" role="group" aria-label="Rapor türü"><button class="selected" data-report-type="morning">Sabah</button><button data-report-type="evening">Akşam</button></div></div></div>
+          <div id="report-content" class="report-card"></div>
+          <section class="panel activity-panel"><div class="panel-heading"><div><p class="eyebrow">KAYIT GEÇMİŞİ</p><h2>Son güncellemeler</h2></div></div><div id="activity-list" class="timeline"></div></section>
+        </section>
+
+        <section id="settings-view" class="view" hidden>
+          <div class="page-heading"><div><p class="eyebrow">KİŞİSEL TERCİHLER</p><h1>Ayarlar</h1><p class="subheading">Rapor saatlerini ve verilerinin yedeğini yönet.</p></div></div>
+          <div class="settings-grid">
+            <section class="panel settings-panel"><p class="eyebrow">GÜNÜN RAPORLARI</p><h2>Rapor saatleri</h2><p class="muted">Bu saatler, uygulamayı açtığında ilgili raporun öne çıkmasına yardımcı olur.</p>
+              <form id="settings-form"><div class="form-grid two-col"><div class="field"><label for="morning-time">Sabah raporu</label><input id="morning-time" name="morningTime" type="time" value="09:00"></div><div class="field"><label for="evening-time">Akşam raporu</label><input id="evening-time" name="eveningTime" type="time" value="19:00"></div></div><button class="button-primary" type="submit">Saatleri kaydet</button></form>
+              <div class="notice"><strong>Telefon hatırlatması</strong><p>Rapor saatinde uygulama açıksa ekranda hatırlatma çıkar. Uygulama kapalıyken telefon bildirimi için ayrıca zamanlanmış sunucu ve web push bağlantısı gerekir.</p></div>
+            </section>
+            <section class="panel settings-panel"><p class="eyebrow">VERİLERİN</p><h2>Yedekle ve taşı</h2><p class="muted">Görevlerini, projelerini ve eklerini JSON yedeği olarak indirip başka cihazda içe aktarabilirsin.</p><div class="backup-actions"><button class="button-secondary" id="export-data">Yedeği indir</button><label class="button-secondary file-button" for="import-file">Yedekten geri yükle</label><input id="import-file" type="file" accept="application/json,.json" hidden></div><p class="privacy-note">Oturum açtıktan ve Supabase tabloları kurulduktan sonra kayıtlar bulutla eşitlenir. İnternet yokken bu cihazdaki kopya kullanılabilir ve bağlantı gelince yeniden eşitleme denenir.</p></section>
+          </div>
+        </section>
+      </main>
+    </div>
+    <nav class="bottom-nav" aria-label="Mobil menü"><button class="nav-link active" data-view="dashboard-view"><span>⌂</span>Özet</button><button class="nav-link" data-view="tasks-view"><span>☷</span>Görevler</button><button class="nav-link" data-view="projects-view"><span>▦</span>Projeler</button><button class="nav-link" data-view="report-view"><span>◷</span>Rapor</button></nav>
+  </div>
+
+  <dialog id="task-dialog" class="dialog-shell"><form id="task-form" class="dialog-card" method="dialog"><div class="dialog-header"><div><p class="eyebrow" id="task-dialog-kicker">YENİ KAYIT</p><h2 id="task-dialog-title">Yeni görev</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="Pencereyi kapat">×</button></div>
+    <input type="hidden" name="id"><div class="form-grid two-col">
+      <div class="field full"><label for="task-title">Görev adı <span class="required">*</span></label><input id="task-title" name="title" maxlength="140" required placeholder="Örn. Üretim hattı kontrolü"></div>
+      <div class="field"><label for="task-scope">İş alanı</label><select id="task-scope" name="scope"><option value="personal">Kişisel</option><option value="company">Şirket</option></select></div>
+      <div class="field"><label for="task-project">Proje <span class="muted-inline">(isteğe bağlı)</span></label><select id="task-project" name="projectId"><option value="">Projesiz görev</option></select></div>
+      <div class="field"><label for="task-assignee">Çalışan adı <span class="muted-inline">(isteğe bağlı)</span></label><input id="task-assignee" name="assignee" maxlength="100" placeholder="Örn. Mehmet"></div>
+      <div class="field"><label for="task-due">Son tarih</label><input id="task-due" name="dueDate" type="date"></div>
+      <div class="field"><label for="task-priority">Öncelik</label><select id="task-priority" name="priority"><option value="medium">Normal</option><option value="high">Yüksek</option><option value="low">Düşük</option></select></div>
+      <div class="field"><label for="task-status">Durum</label><select id="task-status" name="status"><option value="planned">Planlandı</option><option value="in_progress">Devam ediyor</option><option value="postponed">Ertelendi</option><option value="completed">Tamamlandı</option><option value="closed">Kapandı</option></select></div>
+      <div class="field full postpone-fields" id="postpone-fields" hidden><label for="postpone-reason">Erteleme notu</label><input id="postpone-reason" name="postponeReason" maxlength="240" placeholder="Örn. Ekip yoğunluğu nedeniyle başlanamadı"><label for="follow-up-date">Yeni takip günü</label><input id="follow-up-date" name="followUpDate" type="date"></div>
+      <div class="field full"><label for="task-description">İşin ayrıntısı</label><textarea id="task-description" name="description" rows="3" maxlength="2000" placeholder="Talimatların, kapsam veya hatırlatmalar"></textarea></div>
+      <div class="field full"><label for="task-note">Kendine not / güncelleme</label><textarea id="task-note" name="note" rows="2" maxlength="1000" placeholder="Bu kayıt yalnızca senin takibin için"></textarea></div>
+      <div class="field full"><label for="task-files">Fotoğraf veya dosya ekle <span class="muted-inline">(her biri en fazla 8 MB)</span></label><input id="task-files" name="files" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"><div id="existing-attachments" class="attachment-list"></div></div>
+    </div>
+    <div id="task-history-wrap" class="history-wrap" hidden><h3>İş geçmişi</h3><div id="task-history" class="timeline"></div></div>
+    <div class="dialog-actions"><button type="button" class="button-secondary" data-close-dialog>Vazgeç</button><button class="button-primary" type="submit">Kaydı sakla</button></div>
+  </form></dialog>
+
+  <dialog id="project-dialog" class="dialog-shell"><form id="project-form" class="dialog-card compact-dialog" method="dialog"><div class="dialog-header"><div><p class="eyebrow">ÇALIŞMA ALANI</p><h2 id="project-dialog-title">Yeni proje</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="Pencereyi kapat">×</button></div><input type="hidden" name="id"><div class="form-grid"><div class="field"><label for="project-name">Proje adı <span class="required">*</span></label><input id="project-name" name="name" maxlength="100" required></div><div class="field"><label for="project-scope">İş alanı</label><select id="project-scope" name="scope"><option value="personal">Kişisel</option><option value="company">Şirket</option></select></div><div class="field"><label for="project-description">Kısa açıklama</label><textarea id="project-description" name="description" rows="2" maxlength="400"></textarea></div></div><div class="dialog-actions"><button type="button" class="button-secondary" data-close-dialog>Vazgeç</button><button class="button-primary" type="submit">Projeyi sakla</button></div></form></dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js" defer></script>
+  <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {scope: './'}).catch(() => {});</script>
+</body>
+</html>
