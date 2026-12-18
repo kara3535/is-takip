@@ -502,6 +502,37 @@
     return (task.history || []).filter(event => dayOf(event.at) === date);
   }
 
+  function latestComparisonData(task) {
+    return [...(task.history || [])].reverse().find(event => event.type === "data")?.note || "";
+  }
+
+  function parseComparisonData(value) {
+    const lines = String(value || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (lines.length < 2) return { headers: [], rows: [] };
+    const first = lines[0];
+    const delimiter = [";", "\t", ","].map((char, order) => ({ char, order, count: first.split(char).length - 1 })).sort((a, b) => b.count - a.count || a.order - b.order)[0].char;
+    const split = line => {
+      const cells = []; let cell = ""; let quoted = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '"' && line[i + 1] === '"' && quoted) { cell += '"'; i++; }
+        else if (char === '"') quoted = !quoted;
+        else if (char === delimiter && !quoted) { cells.push(cell.trim()); cell = ""; }
+        else cell += char;
+      }
+      cells.push(cell.trim()); return cells;
+    };
+    const headers = split(first);
+    return { headers, rows: lines.slice(1).map(split).filter(row => row.some(Boolean)) };
+  }
+
+  const historyLabel = type => ({ postponed: "İş ertelendi", status: "Durum değişti", note: "Kişisel not", data: "Karşılaştırma verisi", created: "Görev oluşturuldu", attachment: "Dosya eklendi", updated: "Kayıt güncellendi" }[type] || "Kayıt güncellendi");
+  function reportEventText(event) {
+    if (event.type !== "data") return event.note || "Not girilmedi.";
+    const { headers, rows } = parseComparisonData(event.note);
+    return headers.length ? `${rows.length} satırlık veri tablosu eklendi. Alanlar: ${headers.join(" · ")}.` : "Karşılaştırma verisi eklendi.";
+  }
+
   function renderMetricCards() {
     const date = today();
     const open = tasks.filter(task => ACTIVE.has(task.status));
@@ -703,36 +734,79 @@
       currentReportSections.push({ title: "Gün içindeki güncellemeler", items: changedToday, emptyCopy: "Bugün kayıtlı güncelleme yok." });
     }
     for (const section of currentReportSections) content.append(reportSection(section.title, section.items, section.emptyCopy));
+    const readableNotes = events.filter(({ event }) => ["note", "postponed", "data", "status"].includes(event.type));
+    const notesSection = document.createElement("section"); notesSection.className = "report-section";
+    notesSection.append(textNode("h3", `Notlar ve kararlar · ${readableNotes.length}`));
+    if (!readableNotes.length) notesSection.append(textNode("p", "Bu gün için ayrıca not veya karar kaydı yok.", "report-empty"));
+    else {
+      const list = document.createElement("ul"); list.className = "report-items report-notes";
+      for (const { task, event } of readableNotes) {
+        const item = document.createElement("li");
+        item.append(textNode("strong", `${timeLabel(event.at)} · ${task.title} · ${historyLabel(event.type)}`));
+        item.append(textNode("p", reportEventText(event)));
+        list.append(item);
+      }
+      notesSection.append(list);
+    }
+    content.append(notesSection);
     replace(root, [content]);
     document.querySelectorAll("[data-report-type]").forEach(control => control.classList.toggle("selected", control.dataset.reportType === reportType));
     renderTimeline($("activity-list"), events.slice(0, 20));
   }
 
-  function exportReportCSV() {
+  function exportReportExcel() {
     const date = $("report-date").value || today();
-    const escapeCell = value => {
-      let text = String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
-      if (/^[\s\u0000-\u001F]*[=+\-@]/.test(text)) text = `'${text}`;
-      return `"${text.replace(/"/g, '""')}"`;
-    };
-    const rows = [["Rapor bölümü", "Görev", "Kapsam", "Durum", "Öncelik", "Proje", "Sorumlu", "Son tarih", "Takip tarihi", "Erteleme nedeni", "Açıklama", "Gün içi kayıtlar"]];
+    const sheetTasks = [...new Map(currentReportSections.flatMap(section => section.items).map(task => [task.id, task])).values()];
+    const dayEvents = flattenEvents(date);
+    const allDataTasks = tasks.map(task => ({ task, parsed: parseComparisonData(latestComparisonData(task)) })).filter(item => item.parsed.headers.length && item.parsed.rows.length);
+    const dataHeaders = [...new Set(allDataTasks.flatMap(item => item.parsed.headers))];
+    const rowsForTasks = [["Rapor bölümü", "Görev", "İş alanı", "Proje", "Durum", "Öncelik", "Sorumlu", "Son tarih", "Takip tarihi", "Erteleme nedeni", "Açıklama", "Ek sayısı", "Ek dosya adları", "Veri satırı sayısı", "Oluşturulma", "Son güncelleme"]];
+    const exportedTaskIds = new Set();
     for (const section of currentReportSections) {
-      if (!section.items.length) {
-        rows.push([section.title, "", "", "", "", "", "", "", "", "", section.emptyCopy, ""]);
-        continue;
-      }
       for (const task of section.items) {
-        const notes = eventsOn(task, date).map(event => event.note || event.type).filter(Boolean).join(" | ");
-        rows.push([section.title, task.title, SCOPE[task.scope] || "Kişisel", STATUS[task.status] || task.status, PRIORITY[task.priority] || "Normal", projectName(task.projectId), task.assignee, task.dueDate, task.followUpDate, task.postponeReason, task.description, notes]);
+        if (exportedTaskIds.has(task.id)) continue;
+        exportedTaskIds.add(task.id);
+        const parsed = parseComparisonData(latestComparisonData(task));
+        rowsForTasks.push([section.title, task.title, SCOPE[task.scope] || "Kişisel", projectName(task.projectId), STATUS[task.status] || task.status, PRIORITY[task.priority] || "Normal", task.assignee, task.dueDate, task.followUpDate, task.postponeReason, task.description, (task.attachmentIds || []).length, (task.attachmentMeta || []).map(file => file.name).join(", "), parsed.rows.length, task.createdAt ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(new Date(task.createdAt)) : "", task.updatedAt ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "short", timeStyle: "short" }).format(new Date(task.updatedAt)) : ""]);
       }
     }
-    const csv = `\ufeff${rows.map(row => row.map(escapeCell).join(";")).join("\r\n")}`;
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const notesRows = [["Saat", "Görev", "Kayıt türü", "Not / karar"]];
+    for (const { task, event } of dayEvents) notesRows.push([timeLabel(event.at), task.title, historyLabel(event.type), event.note || ""]);
+    const comparisonRows = [["Görev", "Proje", "Kayıt tarihi", "Satır", ...dataHeaders]];
+    for (const { task, parsed } of allDataTasks) for (const [index, values] of parsed.rows.entries()) {
+      const record = [task.title, projectName(task.projectId), dateLabel(dayOf(task.history?.filter(event => event.type === "data").slice(-1)[0]?.at)), index + 1];
+      comparisonRows.push([...record, ...dataHeaders.map(header => values[parsed.headers.indexOf(header)] || "")]);
+    }
+    const completed = sheetTasks.filter(task => task.status === "completed" || task.status === "closed").length;
+    const summaryRows = [["GÜNLÜK İŞ RAPORU"], ["Tarih", dateLabel(date)], ["Rapor türü", reportType === "morning" ? "Sabah özeti" : "Akşam özeti"], ["Görev", sheetTasks.length], ["Gün içi kayıt", dayEvents.length], ["Tamamlanan / kapatılan", completed], ["Karşılaştırma verisi bulunan görev", allDataTasks.length], [], ["Rapor bölümleri"], ...currentReportSections.map(section => [section.title, section.items.length]), [], ["Günün notları ve kararları"], ["Saat", "Görev", "Tür", "Not / karar"], ...notesRows.slice(1)];
+    const workbook = spreadsheetXml([
+      { name: "Özet", rows: summaryRows },
+      { name: "Görevler", rows: [["GÖREV LİSTESİ"], ["Seçili rapor günündeki işler ve güncel görev ayrıntıları."], ...rowsForTasks] },
+      { name: "Günlük Notlar", rows: [["GÜNLÜK NOTLAR VE KARARLAR"], ["Seçilen gündeki notlar, ertelemeler, durum değişiklikleri ve ek kayıtları."], ...notesRows] },
+      { name: "Karşılaştırma Verisi", rows: [["GRAFİK VE TABLO İÇİN VERİ"], ["Görevlerde kaydedilmiş güncel veri satırları; Excel’de bu sayfayı seçip Ekle > Grafik kullanabilirsin."], ...comparisonRows] }
+    ]);
+    const url = URL.createObjectURL(new Blob([workbook], { type: "application/xml;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `is-defteri-rapor-${date}-${reportType === "morning" ? "sabah" : "aksam"}.csv`;
+    link.download = `is-defteri-rapor-${date}-${reportType === "morning" ? "sabah" : "aksam"}.xml`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function spreadsheetXml(sheets) {
+    const esc = value => String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const cellXml = (value, style) => `<Cell ss:StyleID="${style}"><Data ss:Type="String" xml:space="preserve">${esc(value)}</Data></Cell>`;
+    const worksheet = sheet => {
+      const rows = sheet.rows.map((row, index) => {
+        const style = index === 0 ? "Title" : (index === 1 && row.length === 1 ? "Subtitle" : (row[0] && row.length > 1 && index > 0 && (row[0] === "Rapor bölümleri" || row[0] === "Günün notları ve kararları" || String(row[0]).startsWith("GÜNLÜK") || String(row[0]).startsWith("GÖREV") || String(row[0]).startsWith("GRAFİK")) ? "Section" : "Cell"));
+        return `<Row>${row.map((value, col) => {
+          const headerRow = (sheet.name === "Görevler" && index === 2) || (sheet.name === "Günlük Notlar" && index === 2) || (sheet.name === "Karşılaştırma Verisi" && index === 2) || (sheet.name === "Özet" && row[0] === "Saat");
+          return cellXml(value, headerRow ? "Header" : style);
+        }).join("")}</Row>`;
+      }).join("");
+      return `<Worksheet ss:Name="${esc(sheet.name)}"><Table>${rows}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><ProtectObjects>False</ProtectObjects><ProtectScenarios>False</ProtectScenarios><FreezePanes>True</FreezePanes><FrozenNoSplit>1</FrozenNoSplit><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane><ActivePane>2</ActivePane></WorksheetOptions></Worksheet>`;
+    };
+    return `<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:x="urn:schemas-microsoft-com:office:excel"><Styles><Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Top"/><Font ss:FontName="Aptos" ss:Size="10"/><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/></Style><Style ss:ID="Title"><Alignment ss:Vertical="Center"/><Font ss:FontName="Aptos Display" ss:Size="16" ss:Bold="1" ss:Color="#17483F"/><Interior ss:Color="#DFF2E8" ss:Pattern="Solid"/></Style><Style ss:ID="Subtitle"><Font ss:FontName="Aptos" ss:Size="10" ss:Italic="1" ss:Color="#64756E"/><Interior ss:Color="#F3F7F5" ss:Pattern="Solid"/></Style><Style ss:ID="Section"><Font ss:Bold="1" ss:Color="#17483F"/><Interior ss:Color="#E8F3ED" ss:Pattern="Solid"/></Style><Style ss:ID="Header"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#247A68" ss:Pattern="Solid"/><Alignment ss:Vertical="Center" ss:WrapText="1"/></Style><Style ss:ID="Cell"><Alignment ss:Vertical="Top" ss:WrapText="1"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Color="#E4EBE7"/></Borders></Style></Styles>${sheets.map(worksheet).join("")}</Workbook>`;
   }
 
   function closeTaskDialog() {
@@ -784,6 +858,7 @@
     form.elements.followUpDate.value = task?.followUpDate || defaults.followUpDate || "";
     form.elements.description.value = task?.description || "";
     form.elements.note.value = "";
+    form.elements.comparisonData.value = task ? latestComparisonData(task) : "";
     $("task-dialog-title").textContent = task ? "Görevi güncelle" : "Yeni görev";
     $("task-dialog-kicker").textContent = task ? "KAYDI DÜZENLE" : "YENİ KAYIT";
     $("task-history-wrap").hidden = !task;
@@ -794,7 +869,7 @@
       const historyRows = [...(task.history || [])].reverse().map(event => {
         const row = document.createElement("div"); row.className = "timeline-entry";
         row.append(textNode("time", `${dateLabel(dayOf(event.at))} ${timeLabel(event.at)}`, "timeline-time"));
-        const body = document.createElement("div"); body.append(textNode("strong", event.type === "postponed" ? "İş ertelendi" : event.type === "status" ? "Durum değişti" : event.type === "note" ? "Kişisel not" : "Kayıt güncellendi"), textNode("p", event.note)); row.append(body); return row;
+        const body = document.createElement("div"); body.append(textNode("strong", historyLabel(event.type)), textNode("p", event.note)); row.append(body); return row;
       });
       replace($("task-history"), historyRows.length ? historyRows : [textNode("p", "Henüz güncelleme yok.", "report-empty")]);
       await renderAttachments(task);
@@ -859,6 +934,14 @@
     }
     const note = String(data.get("note") || "").trim();
     if (note) addHistory(task, "note", note);
+    const comparisonData = String(data.get("comparisonData") || "").trim();
+    if (comparisonData && comparisonData !== latestComparisonData(previous || { history: [] })) {
+      const parsed = parseComparisonData(comparisonData);
+      if (!parsed.headers.length || !parsed.rows.length || parsed.rows.some(row => row.length !== parsed.headers.length)) {
+        toast("Veri tablosunda başlık satırı ve her satırda aynı sayıda sütun olmalı."); return;
+      }
+      addHistory(task, "data", comparisonData);
+    }
     const now = new Date().toISOString();
     const newRecords = chosenFiles.map(file => ({ id: uuid(), taskId: task.id, name: file.name, type: file.type || "application/octet-stream", size: file.size, blob: file, createdAt: now }));
     task.attachmentIds.push(...newRecords.map(record => record.id));
@@ -960,7 +1043,7 @@
   function safeText(value, max = 2000) { return typeof value === "string" ? value.slice(0, max) : ""; }
   function validHistory(value) {
     if (!Array.isArray(value)) return [];
-    return value.slice(-1000).filter(event => event && typeof event === "object").map(event => ({ id: safeText(event.id, 100) || uuid(), type: safeText(event.type, 40) || "updated", note: safeText(event.note, 2000), at: typeof event.at === "string" && !Number.isNaN(Date.parse(event.at)) ? event.at : new Date().toISOString() }));
+    return value.slice(-1000).filter(event => event && typeof event === "object").map(event => ({ id: safeText(event.id, 100) || uuid(), type: safeText(event.type, 40) || "updated", note: safeText(event.note, event.type === "data" ? 6000 : 2000), at: typeof event.at === "string" && !Number.isNaN(Date.parse(event.at)) ? event.at : new Date().toISOString() }));
   }
 
   async function importBackup(event) {
@@ -1105,7 +1188,7 @@
     $("clear-filters").addEventListener("click", clearFilters);
     $("report-date").value = today();
     $("report-date").addEventListener("change", renderReport);
-    $("export-report").addEventListener("click", exportReportCSV);
+    $("export-report").addEventListener("click", exportReportExcel);
     document.querySelectorAll("[data-report-type]").forEach(control => control.addEventListener("click", () => setReportType(control.dataset.reportType)));
     document.querySelectorAll("[data-close-dialog]").forEach(control => control.addEventListener("click", () => {
       if ($("task-dialog").open) $("task-dialog").close();

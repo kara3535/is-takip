@@ -14,6 +14,6 @@ Supabase Dashboard → Authentication → URL Configuration bölümünde Site UR
 
 Node.js 20+ kurulu iken klasörde `npm start` çalıştır, sonra `http://localhost:4173` adresini aç. Sunucu Supabase ayarlarını yerel `.env` dosyasından veya ortam değişkenlerinden okur; `.env` dosyasını GitHub’a yükleme.
 
-Raporlar bölümünden seçili tarih ve sabah/akşam raporu Türkçe Excel uyumlu CSV olarak indirilebilir. Günün notundaki güncelleme sayısı aynı göreve ait birden fazla olay yerine farklı görevleri sayar.
+Raporlar bölümünden seçili tarih ve sabah/akşam raporu biçimlendirilmiş, birden çok sayfalı Excel XML çalışma kitabı olarak indirilebilir ve Excel’de açılabilir. Çalışma kitabında özet, görevler, günlük notlar ve grafik/tablo hazırlığı için karşılaştırma verileri sayfaları bulunur. Görev formundaki karşılaştırma verisi alanına başlık satırı ve altına satırları noktalı virgül, virgül veya Tab ile ayırarak girilebilir.
 
 Uygulama kapalıyken sabah/akşam raporu gönderen push bildirimleri henüz bağlı değildir.
