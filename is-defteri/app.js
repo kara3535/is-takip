@@ -606,6 +606,9 @@
   function renderDashboard() {
     if (!$("today-list")) return;
     const date = today();
+    const openTasks = tasks.filter(task => ACTIVE.has(task.status));
+    $("today-personal-count").textContent = `Şahsi: ${openTasks.filter(task => task.scope !== "company").length}`;
+    $("today-company-count").textContent = `Şirket: ${openTasks.filter(task => task.scope === "company").length}`;
     let due = activeSorted(tasks.filter(task => ACTIVE.has(task.status) && dueDate(task) && dueDate(task) <= date));
     if (!due.length) due = activeSorted(tasks.filter(task => ACTIVE.has(task.status) && dueDate(task) && dueDate(task) > date)).slice(0, 5);
     replace($("today-list"), due.length ? due.slice(0, 6).map(task => makeTaskCard(task, true)) : [emptyState("Henüz sıraya alınmış iş yok", "Aklındaki ilk işi kaydet; proje seçmek isteğe bağlı.", "Yeni görev ekle")]);
