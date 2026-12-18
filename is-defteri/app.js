@@ -564,7 +564,7 @@
     main.append(top);
     if (task.description) main.append(textNode("p", task.description, "task-description"));
     const meta = document.createElement("div"); meta.className = "task-meta";
-    meta.append(makeBadge(SCOPE[task.scope] || "Kişisel", task.scope));
+    meta.append(makeBadge(task.scope === "company" ? "Şirket" : "Şahsi", task.scope === "company" ? "company" : "personal"));
     const proj = document.createElement("span"); proj.textContent = `▦ ${projectName(task.projectId)}`; meta.append(proj);
     if (task.assignee) { const person = document.createElement("span"); person.textContent = `◎ ${task.assignee}`; meta.append(person); }
     const taskDay = dueDate(task);
