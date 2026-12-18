@@ -20,9 +20,10 @@
   let authMode = "signin";
   let tasks = [];
   let projects = [];
-  let settings = { morningTime: "09:00", eveningTime: "19:00" };
+  let settings = { morningTime: "09:00", eveningTime: "20:00" };
   let activeView = "dashboard-view";
   let reportType = "morning";
+  let currentReportSections = [];
   let toastTimer;
   let objectUrls = [];
 
@@ -143,7 +144,7 @@
     cloudReady = false;
     tasks = [];
     projects = [];
-    settings = { morningTime: "09:00", eveningTime: "19:00" };
+    settings = { morningTime: "09:00", eveningTime: "20:00" };
     setAuthMode("signin");
     $("sign-out").hidden = true;
     showAuth();
@@ -365,12 +366,13 @@
     const mergedTasks = [...taskMap.values()];
     const localSettings = await readOne("settings", settingKey());
     const remoteSettings = settingResult.data;
+    const migrateEveningTime = (remoteSettings && String(remoteSettings.evening_time).slice(0, 5) === "19:00") || localSettings?.value?.eveningTime === "19:00";
     let settingsRow;
     if (remoteSettings) {
       settingsRow = { key: settingKey(), localOwnerId: cloudUser.id, value: { morningTime: String(remoteSettings.morning_time).slice(0, 5), eveningTime: String(remoteSettings.evening_time).slice(0, 5) }, updatedAt: remoteSettings.updated_at };
     }
-    if (!remoteSettings || localSettings && isNewer(localSettings, settingsRow)) {
-      const value = localSettings?.value || settings;
+    if (!remoteSettings || migrateEveningTime || localSettings && isNewer(localSettings, settingsRow)) {
+      const value = { ...(localSettings?.value || settings), ...(migrateEveningTime ? { eveningTime: "20:00" } : {}) };
       const { error } = await supabaseClient.from("work_settings").upsert({ owner_id: cloudUser.id, morning_time: value.morningTime || "09:00", evening_time: value.eveningTime || "19:00" }, { onConflict: "owner_id" });
       if (error) throw remoteError(error);
       settingsRow = { key: settingKey(), localOwnerId: cloudUser.id, value, updatedAt: new Date().toISOString() };
@@ -415,12 +417,24 @@
       tasks = (await readAll("tasks")).filter(row => row.localOwnerId === cloudUser.id);
       projects = (await readAll("projects")).filter(row => row.localOwnerId === cloudUser.id);
       const savedSettings = await readOne("settings", settingKey());
-      if (savedSettings) settings = { ...settings, ...savedSettings.value };
+      if (savedSettings) {
+        settings = { ...settings, ...savedSettings.value };
+        if (settings.eveningTime === "19:00") {
+          settings = { ...settings, eveningTime: "20:00", updatedAt: new Date().toISOString() };
+          await transact(["settings"], "readwrite", tx => tx.objectStore("settings").put({ ...savedSettings, value: settings, updatedAt: settings.updatedAt, syncPending: true }));
+        }
+      }
     } else {
       tasks = await readAll("tasks");
       projects = await readAll("projects");
       const savedSettings = await readOne("settings", "preferences");
-      if (savedSettings) settings = { ...settings, ...savedSettings.value };
+      if (savedSettings) {
+        settings = { ...settings, ...savedSettings.value };
+        if (settings.eveningTime === "19:00") {
+          settings = { ...settings, eveningTime: "20:00", updatedAt: new Date().toISOString() };
+          await transact(["settings"], "readwrite", tx => tx.objectStore("settings").put({ ...savedSettings, value: settings, updatedAt: settings.updatedAt, syncPending: true }));
+        }
+      }
     }
     renderEverything();
   }
@@ -565,11 +579,12 @@
     if (!due.length) due = activeSorted(tasks.filter(task => ACTIVE.has(task.status) && dueDate(task) && dueDate(task) > date)).slice(0, 5);
     replace($("today-list"), due.length ? due.slice(0, 6).map(task => makeTaskCard(task, true)) : [emptyState("Henüz sıraya alınmış iş yok", "Aklındaki ilk işi kaydet; proje seçmek isteğe bağlı.", "Yeni görev ekle")]);
     const dayEvents = tasks.flatMap(task => eventsOn(task, date).map(event => ({ task, event }))).sort((a, b) => b.event.at.localeCompare(a.event.at));
+    const updatedTaskCount = new Set(dayEvents.map(item => item.task.id)).size;
     const completed = dayEvents.filter(item => item.event.type === "status" && /Tamamlandı|Kapandı/.test(item.event.note)).length;
     const postponedCount = dayEvents.filter(item => item.event.type === "postponed").length;
     $("daily-summary-title").textContent = dayEvents.length ? `${completed} tamamlanan · ${postponedCount} ertelenen` : "Günün özeti hazır";
     const activeCount = tasks.filter(task => ACTIVE.has(task.status) && dueDate(task) && dueDate(task) <= date).length;
-    $("daily-summary-copy").textContent = dayEvents.length ? `${dayEvents.length} güncelleme kaydın var. ${activeCount} iş bugün veya daha önce için takipte.` : `${settings.morningTime || "09:00"} sabah ve ${settings.eveningTime || "19:00"} akşam raporunu istediğin zaman Raporlar bölümünden açabilirsin.`;
+    $("daily-summary-copy").textContent = dayEvents.length ? `${updatedTaskCount} görevde güncelleme var. ${activeCount} iş bugün veya daha önce için takipte.` : `${settings.morningTime || "09:00"} sabah ve ${settings.eveningTime || "20:00"} akşam raporunu istediğin zaman Raporlar bölümünden açabilirsin.`;
   }
 
   function renderFilterOptions() {
@@ -624,7 +639,7 @@
   function renderSettings() {
     const form = $("settings-form");
     form.elements.morningTime.value = settings.morningTime || "09:00";
-    form.elements.eveningTime.value = settings.eveningTime || "19:00";
+    form.elements.eveningTime.value = settings.eveningTime || "20:00";
   }
 
   function flattenEvents(date) {
@@ -668,26 +683,56 @@
     const dayCompleted = tasks.filter(task => eventsOn(task, date).some(event => event.type === "status" && /Tamamlandı|Kapandı/.test(event.note)));
     const dayPostponed = tasks.filter(task => eventsOn(task, date).some(event => event.type === "postponed"));
     const content = document.createElement("div");
+    currentReportSections = [];
     content.append(textNode("p", isMorning ? "SABAH ÖZETİ" : "AKŞAM ÖZETİ", "eyebrow"));
     content.append(textNode("h2", `${dateLabel(date)} · ${isMorning ? "Güne hazırlık" : "Gün sonu"}`));
     content.append(textNode("p", isMorning ? "Bugün veya önceki günler için takipte kalan işler ve öncelikler." : "Bugün yaptığın güncellemeler, tamamlanan işler ve sonraki güne kalanlar.", "report-intro"));
     if (isMorning) {
-      content.append(reportSection("Takipte kalan işler", openDue, "Bugün veya önceki günlerden kalan açık iş yok."));
-      content.append(reportSection("Yüksek öncelikli işler", highPriority, "Açık yüksek öncelikli iş görünmüyor."));
+      currentReportSections.push({ title: "Takipte kalan işler", items: openDue, emptyCopy: "Bugün veya önceki günlerden kalan açık iş yok." });
+      currentReportSections.push({ title: "Yüksek öncelikli işler", items: highPriority, emptyCopy: "Açık yüksek öncelikli iş görünmüyor." });
       const yesterdayDate = new Date(`${date}T12:00:00`);
       yesterdayDate.setDate(yesterdayDate.getDate() - 1);
       const yesterday = localDate(yesterdayDate);
       const yesterdayTasks = [...new Map(flattenEvents(yesterday).map(item => [item.task.id, item.task])).values()];
-      content.append(reportSection("Dünkü hareketler", yesterdayTasks, "Dün için güncelleme kaydı yok."));
+      currentReportSections.push({ title: "Dünkü hareketler", items: yesterdayTasks, emptyCopy: "Dün için güncelleme kaydı yok." });
     } else {
-      content.append(reportSection("Bugün tamamlanan veya kapatılan", dayCompleted, "Bugün tamamlanan kayıt yok."));
-      content.append(reportSection("Bugün ertelenen", dayPostponed, "Bugün ertelenen kayıt yok."));
-      content.append(reportSection("Açık kalan işler", activeSorted(tasks.filter(task => ACTIVE.has(task.status))), "Takipte açık iş kalmadı."));
-      content.append(reportSection("Gün içindeki güncellemeler", events.map(item => item.task), "Bugün kayıtlı güncelleme yok."));
+      const changedToday = [...new Map(events.map(item => [item.task.id, item.task])).values()];
+      currentReportSections.push({ title: "Bugün tamamlanan veya kapatılan", items: dayCompleted, emptyCopy: "Bugün tamamlanan kayıt yok." });
+      currentReportSections.push({ title: "Bugün ertelenen", items: dayPostponed, emptyCopy: "Bugün ertelenen kayıt yok." });
+      currentReportSections.push({ title: "Açık kalan işler", items: activeSorted(tasks.filter(task => ACTIVE.has(task.status))), emptyCopy: "Takipte açık iş kalmadı." });
+      currentReportSections.push({ title: "Gün içindeki güncellemeler", items: changedToday, emptyCopy: "Bugün kayıtlı güncelleme yok." });
     }
+    for (const section of currentReportSections) content.append(reportSection(section.title, section.items, section.emptyCopy));
     replace(root, [content]);
     document.querySelectorAll("[data-report-type]").forEach(control => control.classList.toggle("selected", control.dataset.reportType === reportType));
     renderTimeline($("activity-list"), events.slice(0, 20));
+  }
+
+  function exportReportCSV() {
+    const date = $("report-date").value || today();
+    const escapeCell = value => {
+      let text = String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
+      if (/^[\s\u0000-\u001F]*[=+\-@]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows = [["Rapor bölümü", "Görev", "Kapsam", "Durum", "Öncelik", "Proje", "Sorumlu", "Son tarih", "Takip tarihi", "Erteleme nedeni", "Açıklama", "Gün içi kayıtlar"]];
+    for (const section of currentReportSections) {
+      if (!section.items.length) {
+        rows.push([section.title, "", "", "", "", "", "", "", "", "", section.emptyCopy, ""]);
+        continue;
+      }
+      for (const task of section.items) {
+        const notes = eventsOn(task, date).map(event => event.note || event.type).filter(Boolean).join(" | ");
+        rows.push([section.title, task.title, SCOPE[task.scope] || "Kişisel", STATUS[task.status] || task.status, PRIORITY[task.priority] || "Normal", projectName(task.projectId), task.assignee, task.dueDate, task.followUpDate, task.postponeReason, task.description, notes]);
+      }
+    }
+    const csv = `\ufeff${rows.map(row => row.map(escapeCell).join(";")).join("\r\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `is-defteri-rapor-${date}-${reportType === "morning" ? "sabah" : "aksam"}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function closeTaskDialog() {
@@ -876,7 +921,7 @@
 
   async function saveSettings(event) {
     event.preventDefault();
-    settings = { morningTime: event.currentTarget.elements.morningTime.value || "09:00", eveningTime: event.currentTarget.elements.eveningTime.value || "19:00", updatedAt: new Date().toISOString() };
+    settings = { morningTime: event.currentTarget.elements.morningTime.value || "09:00", eveningTime: event.currentTarget.elements.eveningTime.value || "20:00", updatedAt: new Date().toISOString() };
     try {
       await transact(["settings"], "readwrite", tx => tx.objectStore("settings").put({ key: settingKey(), value: settings, updatedAt: settings.updatedAt, localOwnerId: cloudUser?.id || null, syncPending: true }));
       toast("Rapor saatleri kaydedildi."); await loadState();
@@ -1060,6 +1105,7 @@
     $("clear-filters").addEventListener("click", clearFilters);
     $("report-date").value = today();
     $("report-date").addEventListener("change", renderReport);
+    $("export-report").addEventListener("click", exportReportCSV);
     document.querySelectorAll("[data-report-type]").forEach(control => control.addEventListener("click", () => setReportType(control.dataset.reportType)));
     document.querySelectorAll("[data-close-dialog]").forEach(control => control.addEventListener("click", () => {
       if ($("task-dialog").open) $("task-dialog").close();
