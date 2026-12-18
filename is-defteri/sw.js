@@ -1,14 +1,21 @@
-const CACHE_NAME = "is-defteri-shell-v5";
-const SHELL = ["./", "./index.html", "./styles.css", "./app.js?v=report-export-1", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "is-defteri-shell-v6";
+const SHELL = ["./", "./index.html", "./styles.css", "./app.js?v=report-export-2", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)));
-  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE_NAME).then(async cache => {
+    for (const url of SHELL) {
+      const response = await fetch(url, { cache: "reload" });
+      if (!response.ok) throw new Error(`Could not cache ${url}`);
+      await cache.put(url, response);
+    }
+  }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("is-defteri-") && key !== CACHE_NAME).map(key => caches.delete(key)))));
-  self.clients.claim();
+  event.waitUntil(Promise.all([
+    caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("is-defteri-shell-") && key !== CACHE_NAME).map(key => caches.delete(key)))),
+    self.clients.claim()
+  ]));
 });
 
 self.addEventListener("fetch", event => {
@@ -17,7 +24,7 @@ self.addEventListener("fetch", event => {
     event.respondWith(fetch(event.request));
     return;
   }
-  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
+  event.respondWith(caches.match(event.request, { cacheName: CACHE_NAME }).then(cached => cached || fetch(event.request, { cache: "reload" }).then(response => {
     if (response.ok) {
       const copy = response.clone();
       caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
