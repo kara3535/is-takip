@@ -62,10 +62,22 @@
 
     <!-- Özet Kartları -->
     <section class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-      <button type="button" data-stat-filter="open" onclick="applyStatFilter('open')" class="w-full text-left cursor-pointer bg-slate-900 border border-slate-800 hover:border-emerald-500/60 hover:bg-slate-800 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded-xl p-3.5 transition"><span class="block text-xs text-slate-400 font-medium">Açık İşler</span><span id="statPending" class="block text-2xl font-bold text-white mt-1 mono">0</span></button>
-      <button type="button" data-stat-filter="ferrini" onclick="applyStatFilter('ferrini')" class="w-full text-left cursor-pointer bg-slate-900 border border-slate-800 hover:border-indigo-500/60 hover:bg-slate-800 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 rounded-xl p-3.5 transition"><span class="block text-xs text-slate-400 font-medium">SKS (Ferrini)</span><span id="statFerrini" class="block text-2xl font-bold text-indigo-400 mt-1 mono">0</span></button>
-      <button type="button" data-stat-filter="carryover" onclick="applyStatFilter('carryover')" class="w-full text-left cursor-pointer bg-slate-900 border border-slate-800 hover:border-amber-500/60 hover:bg-slate-800 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 rounded-xl p-3.5 transition"><span class="block text-xs text-slate-400 font-medium">Devreden</span><span id="statCarryover" class="block text-2xl font-bold text-amber-400 mt-1 mono">0</span></button>
-      <button type="button" data-stat-filter="completed-today" onclick="applyStatFilter('completed-today')" class="w-full text-left cursor-pointer bg-slate-900 border border-slate-800 hover:border-emerald-500/60 hover:bg-slate-800 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 rounded-xl p-3.5 transition"><span class="block text-xs text-slate-400 font-medium">Bugün Biten</span><span id="statCompletedToday" class="block text-2xl font-bold text-emerald-400 mt-1 mono">0</span></button>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">Açık İşler</div>
+        <div id="statPending" class="text-2xl font-bold text-white mt-1 mono">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">SKS (Ferrini)</div>
+        <div id="statFerrini" class="text-2xl font-bold text-indigo-400 mt-1 mono">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">Devreden</div>
+        <div id="statCarryover" class="text-2xl font-bold text-amber-400 mt-1 mono">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs text-slate-400 font-medium">Bugün Biten</div>
+        <div id="statCompletedToday" class="text-2xl font-bold text-emerald-400 mt-1 mono">0</div>
+      </div>
     </section>
 
     <!-- Android Dikte Öncelikli Hızlı Görev Ekleme -->
@@ -154,10 +166,8 @@
           </button>
         </div>
 
-        <div class="flex gap-2 w-full sm:w-auto">
-          <input id="searchInput" oninput="renderTasks()" type="text" placeholder="Kod (#101), Ferrini, görev ara..." class="w-full sm:w-64 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-600" />
-          <button type="button" onclick="exportTasksCSV()" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">CSV indir</button>
-        </div>
+        <input id="searchInput" oninput="renderTasks()" type="text" placeholder="Kod (#101), Ferrini, görev ara..."
+          class="w-full sm:w-64 bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-600" />
       </div>
 
       <!-- Etiket Filtre Şeridi -->
@@ -214,7 +224,7 @@
   <input id="fileUploader" type="file" accept="image/*" class="hidden" onchange="handleFileSelected(event)" />
 
   <script>
-    const CACHE_NAME = 'istakip-pwa-v3';
+    const CACHE_NAME = 'istakip-pwa-v2';
 let speechRecognition = null;
     let isRecording = false;
 
@@ -320,7 +330,6 @@ let speechRecognition = null;
     let supabaseClient = null;
     let allTasks = [];
     let currentFilter = "pending";
-    let statsFilter = "";
     let selectedTagFilter = "ALL";
     let activeFormTag = "Genel";
     let autoStampedFerrini = false;
@@ -516,14 +525,12 @@ let speechRecognition = null;
     }
 
     function setTagFilter(tag) {
-      statsFilter = "";
       selectedTagFilter = tag;
       renderTagFilterBar();
       renderTasks();
     }
 
-    function setFilter(filter, preserveStatsFilter = false) {
-      if (!preserveStatsFilter) statsFilter = "";
+    function setFilter(filter) {
       currentFilter = filter;
       ["pending", "completed", "all"].forEach(f => {
         const btn = document.getElementById("tab-" + f);
@@ -535,14 +542,6 @@ let speechRecognition = null;
       renderTasks();
     }
 
-    function applyStatFilter(filter) {
-      statsFilter = filter;
-      selectedTagFilter = filter === "ferrini" ? "SKS (Ferrini)" : "ALL";
-      document.getElementById("searchInput").value = "";
-      renderTagFilterBar();
-      setFilter(filter === "completed-today" ? "completed" : "pending", true);
-    }
-
     function getTagBadgeHtml(tag) {
       if (tag === "SKS (Ferrini)") {
         return `<span class="text-xs font-bold px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">🏷️ SKS (Ferrini)</span>`;
@@ -550,16 +549,13 @@ let speechRecognition = null;
       return `<span class="text-xs px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700/80">${escapeHtml(tag || "Genel")}</span>`;
     }
 
-    function getVisibleTasks() {
+    function renderTasks() {
+      const container = document.getElementById("taskList");
       const q = document.getElementById("searchInput").value.trim().toLocaleLowerCase("tr-TR");
-      const todayStr = new Date().toISOString().slice(0, 10);
 
-      return allTasks.filter(t => {
+      let filtered = allTasks.filter(t => {
         if (currentFilter === "pending" && t.status !== "pending") return false;
         if (currentFilter === "completed" && t.status !== "completed") return false;
-        if (statsFilter === "ferrini" && t.assignee !== "SKS (Ferrini)") return false;
-        if (statsFilter === "carryover" && !(t.carryover_count > 0)) return false;
-        if (statsFilter === "completed-today" && !(t.completed_at || "").startsWith(todayStr)) return false;
         if (selectedTagFilter !== "ALL" && (t.assignee || "Genel") !== selectedTagFilter) return false;
         if (q) {
           const hay = `#${t.code_id} ${t.title} ${t.assignee}`.toLocaleLowerCase("tr-TR");
@@ -567,11 +563,6 @@ let speechRecognition = null;
         }
         return true;
       });
-    }
-
-    function renderTasks() {
-      const container = document.getElementById("taskList");
-      const filtered = getVisibleTasks();
 
       if (filtered.length === 0) {
         container.innerHTML = `<div class="bg-slate-900/60 border border-slate-800 rounded-xl py-12 text-center text-slate-500 text-sm">Bu filtrede kayıtlı görev bulunmuyor.</div>`;
@@ -624,23 +615,6 @@ let speechRecognition = null;
           </div>
         `;
       }).join("");
-    }
-
-    function exportTasksCSV() {
-      const headers = ["Kod", "Görev", "Etiket / Sorumlu", "Durum", "Son tarih", "Devir günü", "Tamamlanma zamanı", "Ek sayısı"];
-      const rows = [headers, ...getVisibleTasks().map(task => [task.code_id, task.title, task.assignee || "Genel", task.status === "completed" ? "Tamamlandı" : "Açık", task.due_date || "", task.carryover_count || 0, task.completed_at || "", Array.isArray(task.image_urls) ? task.image_urls.length : 0])];
-      const cell = value => {
-        let text = String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
-        if (/^[\s\u0000-\u001F]*[=+\-@]/.test(text)) text = `'${text}`;
-        return `"${text.replace(/"/g, '""')}"`;
-      };
-      const csv = `\ufeff${rows.map(row => row.map(cell).join(";")).join("\r\n")}`;
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `is-takip-gorevler-${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     async function addNewTask(e) {
