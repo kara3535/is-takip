@@ -19,3 +19,5 @@
 @media(max-width:760px){.topbar-actions{gap:6px}.sync-status{max-width:72px;overflow:hidden;text-overflow:ellipsis}.signout-button{min-height:34px;padding:0 8px}.auth-card{padding:23px 19px}}
 
 .badge.personal{background:#eaf2ff;color:#1d5db5}.badge.company{background:#fff0e3;color:#c45b10}.scope-legend{display:flex;align-items:center;gap:14px;margin:-5px 0 12px;padding:0 2px;font-size:12px;font-weight:750}.scope-legend .scope-personal{color:#1d5db5}.scope-legend .scope-company{color:#c45b10}
+
+.metric-card{appearance:none;width:100%;font:inherit;text-align:left;color:inherit;cursor:pointer;transition:transform .16s,box-shadow .16s,border-color .16s}.metric-card:hover,.metric-card:focus-visible{transform:translateY(-2px);border-color:#a9cbc2;box-shadow:0 8px 24px rgba(25,55,48,.1);outline:none}.metric-card:focus-visible{outline:3px solid rgba(0,128,116,.25);outline-offset:2px}.metric-value,.metric-foot{display:block}

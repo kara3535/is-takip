@@ -78,7 +78,7 @@
         </section>
 
         <section id="report-view" class="view" hidden>
-          <div class="page-heading"><div><p class="eyebrow">KENDİNE KISA BİR BAKIŞ</p><h1>Günlük rapor</h1><p class="subheading">Günün hareketleri ve takipte kalan işler.</p></div><div class="report-controls"><label class="date-control"><span class="sr-only">Rapor tarihi</span><input id="report-date" type="date"></label><div class="segmented" role="group" aria-label="Rapor türü"><button class="selected" data-report-type="morning">Sabah</button><button data-report-type="evening">Akşam</button></div><button class="button-secondary" id="export-report" type="button">Excel çalışma kitabı (.xml)</button></div></div>
+          <div class="page-heading"><div><p class="eyebrow">KENDİNE KISA BİR BAKIŞ</p><h1>Günlük rapor</h1><p class="subheading">Günün hareketleri ve takipte kalan işler.</p></div><div class="report-controls"><label class="date-control"><span class="sr-only">Rapor tarihi</span><input id="report-date" type="date"></label><div class="segmented" role="group" aria-label="Rapor türü"><button class="selected" data-report-type="morning">Sabah</button><button data-report-type="evening">Akşam</button></div><button class="button-secondary" id="export-report" type="button">CSV olarak indir (Excel uyumlu)</button></div></div>
           <div id="report-content" class="report-card"></div>
           <section class="panel activity-panel"><div class="panel-heading"><div><p class="eyebrow">KAYIT GEÇMİŞİ</p><h2>Son güncellemeler</h2></div></div><div id="activity-list" class="timeline"></div></section>
         </section>
@@ -120,7 +120,7 @@
   <dialog id="project-dialog" class="dialog-shell"><form id="project-form" class="dialog-card compact-dialog" method="dialog"><div class="dialog-header"><div><p class="eyebrow">ÇALIŞMA ALANI</p><h2 id="project-dialog-title">Yeni proje</h2></div><button type="button" class="icon-button" data-close-dialog aria-label="Pencereyi kapat">×</button></div><input type="hidden" name="id"><div class="form-grid"><div class="field"><label for="project-name">Proje adı <span class="required">*</span></label><input id="project-name" name="name" maxlength="100" required></div><div class="field"><label for="project-scope">İş alanı</label><select id="project-scope" name="scope"><option value="personal">Kişisel</option><option value="company">Şirket</option></select></div><div class="field"><label for="project-description">Kısa açıklama</label><textarea id="project-description" name="description" rows="2" maxlength="400"></textarea></div></div><div class="dialog-actions"><button type="button" class="button-secondary" data-close-dialog>Vazgeç</button><button class="button-primary" type="submit">Projeyi sakla</button></div></form></dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=scope-counts-1" defer></script>
+  <script src="app.js?v=metric-csv-export-2" defer></script>
   <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js', {scope: './'}).then(() => { if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => window.location.reload(), {once: true}); }).catch(() => {}); }</script>
 </body>
 </html>

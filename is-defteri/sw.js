@@ -1,5 +1,5 @@
-const CACHE_NAME = "is-defteri-shell-v9";
-const SHELL = ["./", "./index.html", "./styles.css", "./app.js?v=scope-counts-1", "./manifest.webmanifest", "./icon.svg"];
+const CACHE_NAME = "is-defteri-shell-v10";
+const SHELL = ["./", "./index.html", "./styles.css", "./app.js?v=metric-csv-export-2", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(async cache => {
